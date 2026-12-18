@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -484,4 +485,62 @@ func TestControlDomainsRecognizesDeviceNames(t *testing.T) {
 			t.Fatalf("controlDomains(%q) = %q, want %q", tc.text, got, tc.want)
 		}
 	}
+}
+
+func TestActionCommandDoesNotInheritHistoryDomains(t *testing.T) {
+	for _, text := range []string{"включи подсветку", "Алиса, выключи кофеварку", "пожалуйста, открой шкаф", "запусти стирку"} {
+		if !actionCommand(text) {
+			t.Fatalf("actionCommand(%q) = false, want true", text)
+		}
+	}
+	for _, text := range []string{"какая влажность в норе", "что включено", "объясни, как включить чайник", "алиса"} {
+		if actionCommand(text) {
+			t.Fatalf("actionCommand(%q) = true, want false", text)
+		}
+	}
+	var got []Entity
+	var seenExposure bool
+	c := Controller{Domains: nil, Tools: toolFunc(func(_ context.Context, name string, args map[string]any) (jsontext.Value, error) {
+		switch name {
+		case "ha_get_skill_guide":
+			return json.Marshal(map[string]any{"success": true})
+		case "ha_search":
+			if args["domain_filter"] == "light" {
+				return json.Marshal(map[string]any{"entities": []Entity{{ID: "light.led", Name: "Подсветка", State: "off", Area: "Нора"}}, "has_more": false})
+			}
+			if args["domain_filter"] == "sensor" {
+				return json.Marshal(map[string]any{"entities": []Entity{{ID: "sensor.hum", Name: "Влажность", State: "49", Area: "Нора"}}, "has_more": false})
+			}
+			return json.Marshal(map[string]any{"entities": []Entity{}, "has_more": false})
+		case "ha_get_entity_exposure":
+			seenExposure = true
+			return json.Marshal(map[string]any{"exposed_to": map[string]any{"conversation": true}})
+		default:
+			return nil, errors.New("unexpected tool")
+		}
+	}), Planner: plannerFunc(func(_ context.Context, messages []llm.Message, _ bool) (string, error) {
+		data, _, ok := strings.Cut(strings.TrimPrefix(messages[len(messages)-1].Content, "Устройства: "), "\nЗапрос: ")
+		if !ok {
+			return "", errors.New("missing inventory")
+		}
+		if err := json.Unmarshal([]byte(data), &got); err != nil {
+			return "", err
+		}
+		return `{"answer":"Включаю подсветку","actions":[{"domain":"light","service":"turn_on","entity_id":"light.led","data":{}}]}`, nil
+	})}
+	history := []llm.Message{
+		{Role: "user", Content: "какая влажность в норе"},
+		{Role: "assistant", Content: "Влажность 49 процентов."},
+	}
+	// The planner is asked to act on light.led; validate only that light.led
+	// reached the inventory after a sensor-domain history turn.
+	if _, err := c.HandleDialogue(t.Context(), "включи подсветку", history); err == nil || !seenExposure {
+		t.Fatal("unexpected result")
+	}
+	for _, e := range got {
+		if e.ID == "light.led" {
+			return
+		}
+	}
+	t.Fatalf("light inventory missing after action command: %+v", got)
 }

@@ -126,9 +126,11 @@ func (c *Controller) HandleDialogue(ctx context.Context, text string, history []
 	inventory := Controller{Tools: c.Tools, Planner: c.Planner, Domains: c.Domains}
 	if len(inventory.Domains) == 0 {
 		inventory.Domains = controlDomains(text)
-		for i := len(history) - 1; len(inventory.Domains) == 0 && i >= 0; i-- {
-			if history[i].Role == "user" {
-				inventory.Domains = controlDomains(history[i].Content)
+		if len(inventory.Domains) == 0 && !actionCommand(text) {
+			for i := len(history) - 1; len(inventory.Domains) == 0 && i >= 0; i-- {
+				if history[i].Role == "user" {
+					inventory.Domains = controlDomains(history[i].Content)
+				}
 			}
 		}
 	}
@@ -366,6 +368,39 @@ func spokenAnswer(answer string, entities []Entity) string {
 		return answer
 	}
 	return strings.NewReplacer(pairs...).Replace(answer)
+}
+
+// actionCommand detects direct device actions whose target name may be unknown
+// to controlDomains; such requests must not inherit domains from history.
+func actionCommand(text string) bool {
+	s := strings.ToLower(strings.TrimSpace(text))
+	s = strings.TrimLeft(s, "!\"'«».- ")
+	for _, p := range []string{"алиса", "пожалуйста"} {
+		if rest, ok := cutAddressPrefix(s, p); ok {
+			s = rest
+		}
+	}
+	for _, verb := range []string{"включ", "выключ", "открой", "закрой", "запусти", "останови", "прибав", "убав", "переключ", "настро"} {
+		if strings.HasPrefix(s, verb) {
+			return true
+		}
+	}
+	return false
+}
+
+func cutAddressPrefix(s, prefix string) (string, bool) {
+	if !strings.HasPrefix(s, prefix) {
+		return s, false
+	}
+	rest := s[len(prefix):]
+	if rest == "" {
+		return s, false
+	}
+	r := []rune(rest)[0]
+	if unicode.IsLetter(r) || unicode.IsNumber(r) {
+		return s, false
+	}
+	return strings.TrimLeft(rest, " ,:;!?—-\t"), true
 }
 
 func controlDomains(text string) []string {

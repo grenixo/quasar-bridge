@@ -96,7 +96,7 @@ func TestHomeQuestionScopesAndChecksExposureAfterLargeInventory(t *testing.T) {
 		if !ok || json.Unmarshal([]byte(data), &entities) != nil {
 			t.Fatalf("invalid planner inventory: %s", messages[1].Content)
 		}
-		if len(entities) != 1 || entities[0].ID != "sensor.fixture_2401" || entities[0].State != "25" {
+		if len(entities) != 1 || entities[0].ID != "sensor.fixture_2401" || entities[0].State != "25 градусов" {
 			t.Fatalf("planner inventory must contain only the late exposed cabinet sensor: %+v", entities)
 		}
 		return "В кабинете 25 градусов.", nil

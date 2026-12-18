@@ -194,7 +194,7 @@ func (c *Controller) HandleDialogue(ctx context.Context, text string, history []
 		if err != nil {
 			return "", err
 		}
-		messages := []llm.Message{{Role: "system", Content: "Ответь на вопрос о состоянии умного дома по текущему списку HA. История нужна только для понимания уточнений; состояния бери из текущего списка, а не из прошлых ответов. Только 1–2 коротких предложения по-русски. Никаких действий. Для освещения учитывай группы и отдельные светильники; переключатели Adaptive Lighting — настройки автоматики, а не источники света. unavailable/unknown означает отсутствие данных. Показания датчиков температуры и влажности уже округлены до целых — произноси их целыми числами без дробной части. Не придумывай значения и единицы измерения. Называй устройства по friendly_name, никогда не упоминай entity_id в ответе: его читают вслух."}}
+		messages := []llm.Message{{Role: "system", Content: "Ответь на вопрос о состоянии умного дома по текущему списку HA. История нужна только для понимания уточнений; состояния бери из текущего списка, а не из прошлых ответов. Только 1–2 коротких предложения по-русски. Никаких действий. Для освещения учитывай группы и отдельные светильники; переключатели Adaptive Lighting — настройки автоматики, а не источники света. unavailable/unknown означает отсутствие данных. Показания датчиков температуры и влажности уже округлены до целых и содержат единицы измерения («градусов», «процентов») — произноси значения с этими единицами как есть. Не придумывай другие значения и единицы измерения. Называй устройства по friendly_name, никогда не упоминай entity_id в ответе: его читают вслух."}}
 		messages = append(messages, history...)
 		messages = append(messages, llm.Message{Role: "user", Content: "Устройства: " + string(stateData) + "\nВопрос: " + text})
 		answer, err := c.Planner.Complete(ctx, messages, false)
@@ -516,26 +516,73 @@ func (c *Controller) Warm(ctx context.Context, area string) error {
 	return nil
 }
 
-// stateQuestionEntities rounds temperature and humidity sensor readings for
-// spoken state answers; the raw inventory keeps the original values.
+// stateQuestionEntities rounds temperature and humidity sensor readings with
+// spoken units for state answers; the raw inventory keeps the original values.
 func stateQuestionEntities(entities []Entity) []Entity {
 	out := slices.Clone(entities)
 	for i := range out {
 		if !strings.HasPrefix(out[i].ID, "sensor.") {
 			continue
 		}
-		hay := strings.ToLower(out[i].Name + " " + out[i].ID)
-		if !strings.Contains(hay, "температур") && !strings.Contains(hay, "влажност") &&
-			!strings.Contains(hay, "temperature") && !strings.Contains(hay, "humidity") {
+		quantity := sensorQuantity(out[i])
+		if quantity == "" {
 			continue
 		}
 		value, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(out[i].State), ",", ".", 1), 64)
 		if err != nil {
 			continue
 		}
-		out[i].State = strconv.FormatFloat(math.Round(value), 'f', 0, 64)
+		rounded := int(math.Round(value))
+		number := strconv.Itoa(rounded)
+		if quantity == "temperature" {
+			out[i].State = number + " " + pluralRU(rounded, "градус", "градуса", "градусов")
+		} else {
+			out[i].State = number + " " + pluralRU(rounded, "процент", "процента", "процентов")
+		}
 	}
 	return out
+}
+
+func sensorQuantity(e Entity) string {
+	id := strings.ToLower(e.ID)
+	if strings.Contains(id, "temp") {
+		return "temperature"
+	}
+	if strings.Contains(id, "hum") {
+		return "humidity"
+	}
+	name := strings.ToLower(strings.TrimSpace(e.Name))
+	words := strings.Fields(name)
+	last := ""
+	if len(words) > 0 {
+		last = words[len(words)-1]
+	}
+	switch {
+	case strings.Contains(last, "temperature") || strings.Contains(last, "температур"):
+		return "temperature"
+	case strings.Contains(last, "humidity") || strings.Contains(last, "влажност"):
+		return "humidity"
+	case strings.Contains(name, "температур") && !strings.Contains(name, "влажност"):
+		return "temperature"
+	case strings.Contains(name, "влажност") && !strings.Contains(name, "температур"):
+		return "humidity"
+	}
+	return ""
+}
+
+func pluralRU(n int, one, few, many string) string {
+	n = int(math.Abs(float64(n))) % 100
+	if n >= 11 && n <= 14 {
+		return many
+	}
+	switch n % 10 {
+	case 1:
+		return one
+	case 2, 3, 4:
+		return few
+	default:
+		return many
+	}
 }
 
 func stateQuestion(text string) bool {

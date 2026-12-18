@@ -440,7 +440,7 @@ func TestStateQuestionEntitiesRoundsTemperatureAndHumidity(t *testing.T) {
 		{ID: "sensor.bad", Name: "Temperature", State: "unavailable"},
 	}
 	got := stateQuestionEntities(entities)
-	want := []string{"25", "49", "70.5", "on", "unavailable"}
+	want := []string{"25 градусов", "49 процентов", "70.5", "on", "unavailable"}
 	for i, entity := range got {
 		if entity.State != want[i] {
 			t.Fatalf("%s state = %q, want %q", entity.ID, entity.State, want[i])
@@ -448,5 +448,21 @@ func TestStateQuestionEntitiesRoundsTemperatureAndHumidity(t *testing.T) {
 	}
 	if entities[0].State != "24.71" || entities[1].State != "49.1" {
 		t.Fatal("original inventory states were mutated")
+	}
+}
+
+func TestPluralRU(t *testing.T) {
+	cases := []struct {
+		n    int
+		want string
+	}{
+		{0, "градусов"}, {1, "градус"}, {2, "градуса"}, {4, "градуса"}, {5, "градусов"},
+		{11, "градусов"}, {12, "градусов"}, {14, "градусов"}, {21, "градус"}, {22, "градуса"},
+		{25, "градусов"}, {-1, "градус"}, {-5, "градусов"},
+	}
+	for _, tc := range cases {
+		if got := pluralRU(tc.n, "градус", "градуса", "градусов"); got != tc.want {
+			t.Fatalf("pluralRU(%d) = %q, want %q", tc.n, got, tc.want)
+		}
 	}
 }

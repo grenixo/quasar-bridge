@@ -466,6 +466,7 @@ func (c *Controller) exposed(ctx context.Context, id string, cached bool) (bool,
 	}
 	exposed, err := conversationExposure(raw, id)
 	if err != nil {
+		slog.Warn("home_exposure_invalid", "entity", id, "error", err)
 		return false, err
 	}
 	c.exposureMu.Lock()

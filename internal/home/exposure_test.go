@@ -23,6 +23,12 @@ func TestConversationExposureCompatibility(t *testing.T) {
 		{"mismatched entity", `{"entity_entry":{"entity_id":"light.other","options":{"conversation":{"should_expose":true}}}}`, false, true},
 		{"malformed", `{`, false, true},
 		{"wrong permission type", `{"entity_entry":{"entity_id":"light.test","options":{"conversation":{"should_expose":"true"}}}}`, false, true},
+		{"mass permitted", `{"success":true,"exposed_entities":{"light.test":{"conversation":true}},"count":1,"summary":{"conversation":1}}`, true, false},
+		{"mass denied", `{"success":true,"exposed_entities":{"light.test":{"conversation":false}},"count":1}`, false, false},
+		{"mass missing entity", `{"success":true,"exposed_entities":{"light.other":{"conversation":true}}}`, false, false},
+		{"mass null permission", `{"success":true,"exposed_entities":{"light.test":{"conversation":null}}}`, false, false},
+		{"mass wrong permission type", `{"success":true,"exposed_entities":{"light.test":{"conversation":"true"}}}`, false, true},
+		{"legacy denial overrides mass", `{"exposed_to":{"conversation":false},"exposed_entities":{"light.test":{"conversation":true}}}`, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,6 +48,7 @@ func TestExposureCompatibilityThroughController(t *testing.T) {
 	}{
 		{"legacy", `{"exposed_to":{"conversation":true}}`, true, false},
 		{"registry entry", `{"entity_entry":{"entity_id":"light.test","options":{"conversation":{"should_expose":true}}}}`, true, false},
+		{"mass entry", `{"success":true,"exposed_entities":{"light.test":{"conversation":true}}}`, true, false},
 		{"registry denied", `{"entity_entry":{"entity_id":"light.test","options":{"conversation":{"should_expose":false}}}}`, false, false},
 		{"registry unspecified", `{"entity_entry":{"entity_id":"light.test","options":{}}}`, false, false},
 		{"wrong entity", `{"entity_entry":{"entity_id":"light.other","options":{"conversation":{"should_expose":true}}}}`, false, true},

@@ -430,3 +430,23 @@ func TestHomeAnswerNamesDevicesWithoutEntityIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestStateQuestionEntitiesRoundsTemperatureAndHumidity(t *testing.T) {
+	entities := []Entity{
+		{ID: "sensor.temp", Name: "Температура/Влажность Temperature", State: "24.71"},
+		{ID: "sensor.hum", Name: "Температура/Влажность Humidity", State: "49.1"},
+		{ID: "sensor.weight", Name: "Вес", State: "70.5"},
+		{ID: "light.lamp", Name: "Торшер", State: "on"},
+		{ID: "sensor.bad", Name: "Temperature", State: "unavailable"},
+	}
+	got := stateQuestionEntities(entities)
+	want := []string{"25", "49", "70.5", "on", "unavailable"}
+	for i, entity := range got {
+		if entity.State != want[i] {
+			t.Fatalf("%s state = %q, want %q", entity.ID, entity.State, want[i])
+		}
+	}
+	if entities[0].State != "24.71" || entities[1].State != "49.1" {
+		t.Fatal("original inventory states were mutated")
+	}
+}

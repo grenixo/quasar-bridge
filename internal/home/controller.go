@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -189,9 +190,13 @@ func (c *Controller) HandleDialogue(ctx context.Context, text string, history []
 		return "Уточните комнату и тип устройства: найдено слишком много устройств.", nil
 	}
 	if stateQuestion(text) {
-		messages := []llm.Message{{Role: "system", Content: "Ответь на вопрос о состоянии умного дома по текущему списку HA. История нужна только для понимания уточнений; состояния бери из текущего списка, а не из прошлых ответов. Только 1–2 коротких предложения по-русски. Никаких действий. Для освещения учитывай группы и отдельные светильники; переключатели Adaptive Lighting — настройки автоматики, а не источники света. unavailable/unknown означает отсутствие данных. Не придумывай значения и единицы измерения. Называй устройства по friendly_name, никогда не упоминай entity_id в ответе: его читают вслух."}}
+		stateData, err := json.Marshal(stateQuestionEntities(entities))
+		if err != nil {
+			return "", err
+		}
+		messages := []llm.Message{{Role: "system", Content: "Ответь на вопрос о состоянии умного дома по текущему списку HA. История нужна только для понимания уточнений; состояния бери из текущего списка, а не из прошлых ответов. Только 1–2 коротких предложения по-русски. Никаких действий. Для освещения учитывай группы и отдельные светильники; переключатели Adaptive Lighting — настройки автоматики, а не источники света. unavailable/unknown означает отсутствие данных. Показания датчиков температуры и влажности уже округлены до целых — произноси их целыми числами без дробной части. Не придумывай значения и единицы измерения. Называй устройства по friendly_name, никогда не упоминай entity_id в ответе: его читают вслух."}}
 		messages = append(messages, history...)
-		messages = append(messages, llm.Message{Role: "user", Content: "Устройства: " + string(data) + "\nВопрос: " + text})
+		messages = append(messages, llm.Message{Role: "user", Content: "Устройства: " + string(stateData) + "\nВопрос: " + text})
 		answer, err := c.Planner.Complete(ctx, messages, false)
 		if err != nil {
 			return "", err
@@ -509,6 +514,28 @@ func (c *Controller) Warm(ctx context.Context, area string) error {
 		}
 	}
 	return nil
+}
+
+// stateQuestionEntities rounds temperature and humidity sensor readings for
+// spoken state answers; the raw inventory keeps the original values.
+func stateQuestionEntities(entities []Entity) []Entity {
+	out := slices.Clone(entities)
+	for i := range out {
+		if !strings.HasPrefix(out[i].ID, "sensor.") {
+			continue
+		}
+		hay := strings.ToLower(out[i].Name + " " + out[i].ID)
+		if !strings.Contains(hay, "температур") && !strings.Contains(hay, "влажност") &&
+			!strings.Contains(hay, "temperature") && !strings.Contains(hay, "humidity") {
+			continue
+		}
+		value, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(out[i].State), ",", ".", 1), 64)
+		if err != nil {
+			continue
+		}
+		out[i].State = strconv.FormatFloat(math.Round(value), 'f', 0, 64)
+	}
+	return out
 }
 
 func stateQuestion(text string) bool {

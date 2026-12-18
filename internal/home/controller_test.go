@@ -466,3 +466,22 @@ func TestPluralRU(t *testing.T) {
 		}
 	}
 }
+
+func TestControlDomainsRecognizesDeviceNames(t *testing.T) {
+	cases := []struct {
+		text string
+		want string
+	}{
+		{"включи торшер", "light,switch"},
+		{"выключи стиви", "light,switch"},
+		{"включи чайник", "switch"},
+		{"выключи увлажнитель", "switch"},
+		{"какая влажность в норе", "sensor,binary_sensor,climate"},
+		{"открыта ли входная дверь", "binary_sensor"},
+	}
+	for _, tc := range cases {
+		if got := strings.Join(controlDomains(tc.text), ","); got != tc.want {
+			t.Fatalf("controlDomains(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}

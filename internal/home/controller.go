@@ -378,11 +378,20 @@ func controlDomains(text string) []string {
 			}
 		}
 	}
-	if strings.Contains(s, "свет") || strings.Contains(s, "ламп") || strings.Contains(s, "люстр") {
+	if strings.Contains(s, "свет") || strings.Contains(s, "ламп") || strings.Contains(s, "люстр") ||
+		strings.Contains(s, "торшер") || strings.Contains(s, "светильник") || strings.Contains(s, "бра") ||
+		strings.Contains(s, "ночник") || strings.Contains(s, "стиви") {
 		add("light", "switch")
 	}
-	if strings.Contains(s, "розет") {
+	if strings.Contains(s, "розет") || strings.Contains(s, "чайник") || strings.Contains(s, "увлажнител") ||
+		strings.Contains(s, "котел") || strings.Contains(s, "котёл") || strings.Contains(s, "обогревател") ||
+		strings.Contains(s, "конвектор") || strings.Contains(s, "стиральн") || strings.Contains(s, "сушилк") ||
+		strings.Contains(s, "посудомойк") || strings.Contains(s, "микроволнов") || strings.Contains(s, "мультиварк") ||
+		strings.Contains(s, "око") || strings.Contains(s, "выключател") {
 		add("switch")
+	}
+	if strings.Contains(s, "двер") || strings.Contains(s, "движени") || strings.Contains(s, "протечк") {
+		add("binary_sensor")
 	}
 	if strings.Contains(s, "штор") || strings.Contains(s, "жалюз") {
 		add("cover")

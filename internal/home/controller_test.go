@@ -544,3 +544,15 @@ func TestActionCommandDoesNotInheritHistoryDomains(t *testing.T) {
 	}
 	t.Fatalf("light inventory missing after action command: %+v", got)
 }
+
+func TestPhotoCommandsUseScriptDomain(t *testing.T) {
+	if _, ok := serviceFields["script.turn_on"]; !ok {
+		t.Fatal("script.turn_on service not allowed")
+	}
+	for _, text := range []string{"следующее фото", "предыдущее фото", "следующий кадр"} {
+		got := controlDomains(text)
+		if len(got) != 1 || got[0] != "script" {
+			t.Fatalf("controlDomains(%q) = %v, want [script]", text, got)
+		}
+	}
+}

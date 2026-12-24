@@ -113,7 +113,8 @@ func (a *Agent) complete(ctx context.Context, messages []llm.Message, structured
 			if err != nil {
 				return "", err
 			}
-			messages = append(messages, llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call}}, result)
+			emptyReasoning := ""
+			messages = append(messages, llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{call}, ReasoningContent: &emptyReasoning}, result)
 			if function.Name == "check_quasar_bridge_update" && update.IsCheckRequest(user) {
 				return updateCheckReply(result.Content), nil
 			}

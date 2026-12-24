@@ -24,7 +24,7 @@ type Message struct {
 	ExtraContent jsontext.Value `json:"extra_content,omitempty"`
 	// DeepSeek thinking mode returns reasoning_content and requires it back on
 	// assistant tool-call messages in the following request.
-	ReasoningContent string `json:"reasoning_content,omitempty"`
+	ReasoningContent *string `json:"reasoning_content,omitempty"`
 	// Preserve reasoning and other Responses items only for this tool loop.
 	// They are deliberately absent from the Chat Completions wire format.
 	responseOutput []jsontext.Value

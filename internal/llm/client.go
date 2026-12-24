@@ -151,9 +151,36 @@ func (c *Client) chat(ctx context.Context, messages []Message, structured bool, 
 	return m, nil
 }
 
+// wireMessages keeps reasoning_content visible to providers that require it on
+// assistant tool-call messages, including empty synthetic prefetch calls.
+func wireMessages(messages []Message) []map[string]any {
+	out := make([]map[string]any, len(messages))
+	for i, m := range messages {
+		item := map[string]any{"role": m.Role, "content": m.Content}
+		if len(m.ToolCalls) > 0 {
+			item["tool_calls"] = m.ToolCalls
+		}
+		if m.ToolCallID != "" {
+			item["tool_call_id"] = m.ToolCallID
+		}
+		if len(m.ExtraContent) > 0 {
+			item["extra_content"] = m.ExtraContent
+		}
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			reasoning := ""
+			if m.ReasoningContent != nil {
+				reasoning = *m.ReasoningContent
+			}
+			item["reasoning_content"] = reasoning
+		}
+		out[i] = item
+	}
+	return out
+}
+
 func (c *Client) chatCompletions(ctx context.Context, messages []Message, structured bool, tools []Tool) (Message, error) {
 	request := map[string]any{
-		"model": c.Model, "messages": messages, "stream": false,
+		"model": c.Model, "messages": wireMessages(messages), "stream": false,
 		"temperature": 0, "max_tokens": 1024,
 		"chat_template_kwargs": map[string]any{"enable_thinking": false},
 	}
